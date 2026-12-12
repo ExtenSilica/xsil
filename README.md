@@ -3,7 +3,7 @@
 Public **reference CLI** and documentation for the **`.xsil`** RISC-V package format.
 
 - **`spec/xsil.md`** — normative package layout and manifest.
-- **`cli/`** — `xsil` (Rust): `init`, `run`, `test`, `install`, `publish`, registry auth, and more.
+- **`cli/`** — `xsil` (Rust): `init`, `try`, `install`, `publish`, registry auth, and more. `run` and `test` are obsolete and still present.
 - **`examples/rvx-demo/`** — minimal runnable package (`xsil run examples/rvx-demo`).
 
 The ExtenSilica **registry, website, and hosted API** live in a separate **private** product repository. This repo is intentionally **tooling + format + examples** only.
@@ -50,7 +50,7 @@ xsil new
 
 # Non-interactive scaffold
 xsil init my-extension
-cd my-extension && xsil run .
+cd my-extension && xsil run .   # obsolete; still available. A measurement is xsil try.
 
 # Run a bundled example (in this repo)
 xsil run examples/rvx-demo

@@ -11,7 +11,8 @@ run it locally, and publish it to a registry — without waiting for silicon.
 ```bash
 cargo install xsil
 xsil new            # interactive wizard
-xsil run ./my-ext   # build + run inside the generated package
+xsil try prog.c      # send C to the experiment service
+xsil run ./my-ext   # obsolete: local execution, still available
 ```
 
 ## Install

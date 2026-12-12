@@ -113,6 +113,12 @@ impl RegistryClient {
         load_config().token
     }
 
+    /// Token stored by `xsil login`. Callers that talk to the experiment
+    /// service use the same account token. The value is not printed.
+    pub fn stored_token() -> Option<String> {
+        load_config().token.filter(|t| !t.is_empty())
+    }
+
     fn auth_header(&self) -> Option<String> {
         self.load_token().map(|t| format!("Bearer {}", t))
     }

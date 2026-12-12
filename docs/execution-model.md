@@ -1,6 +1,10 @@
 # XSil execution model
 
-This document defines **how `xsil` runs a package** after fetch and integrity validation. Normative package layout and manifest fields are in [spec/xsil.md](../spec/xsil.md).
+`xsil run` and `xsil test` are obsolete. They still run, so existing packages
+keep working. They are not a measurement. A measurement is `xsil try`, which
+sends the C source to the experiment service.
+
+This document defines **how `xsil run` executes a package** after fetch and integrity validation. Normative package layout and manifest fields are in [spec/xsil.md](../spec/xsil.md).
 
 ## Command
 

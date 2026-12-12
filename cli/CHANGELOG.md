@@ -4,6 +4,22 @@ All notable changes to the `xsil` CLI. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.16] — 2026-12-12
+
+### Added
+
+- **`xsil try`** sends a C file to the experiment service and prints the
+  result. The default API is production (`https://api.extensilica.com`).
+  `--api` or `XSIL_EXPERIMENT_API` points at another one, including a local
+  service. `--private` deletes the source after the run. The owner is the
+  account of the token stored by `xsil login`.
+
+### Changed
+
+- **`xsil run` and `xsil test` are obsolete.** They still run, so existing
+  packages keep working, and the help and the execution document say so.
+  A measurement is `xsil try`.
+
 ## [0.2.8] — 2026-05-21
 
 ### Fixed

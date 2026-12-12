@@ -18,6 +18,7 @@ mod manager;
 mod registry;
 mod request;
 mod resolver;
+mod try_cmd;
 mod types;
 mod wizard;
 
@@ -176,13 +177,36 @@ enum Commands {
         override_security: bool,
     },
 
-    /// Fetch, verify, and execute the package entry point
+    /// Send C to the experiment service and print the result.
+    ///
+    /// The run happens on the server. A public experiment stays registered.
+    /// A private one deletes the source after the run and is visible only to
+    /// the account of the API token from `xsil login`.
+    Try {
+        /// Extension to measure. One of xphasor, xphasorh, xsatlink.
+        #[arg(long, default_value = "xphasor")]
+        extension: String,
+        /// Delete the source after the run. Requires `xsil login`.
+        #[arg(long)]
+        private: bool,
+        /// Experiment API. Defaults to production. Example: http://127.0.0.1:8090
+        #[arg(long, value_name = "URL")]
+        api: Option<String>,
+        /// C source to submit.
+        file: PathBuf,
+    },
+
+    /// Obsolete. Local execution is not a measurement. Use `xsil try`.
+    ///
+    /// The command still runs so existing packages keep working.
     Run {
         /// Registry slug, slug@version, .xsil file path, or unpacked directory
         package: String,
     },
 
-    /// Fetch, verify, and run the package test suite
+    /// Obsolete. Local tests are not a measurement. Use `xsil try`.
+    ///
+    /// The command still runs so existing packages keep working.
     Test {
         /// Registry slug, slug@version, .xsil file path, or unpacked directory
         package: String,
@@ -504,8 +528,21 @@ fn run() -> Result<()> {
             )?;
         }
 
-        // ── Run ───────────────────────────────────────────────────────────────
+        // ── Try ───────────────────────────────────────────────────────────────
+        Commands::Try {
+            extension,
+            private,
+            api,
+            file,
+        } => {
+            try_cmd::run(extension, *private, api.as_deref(), file)?;
+        }
+
+        // ── Run (obsolete; kept) ──────────────────────────────────────────────
         Commands::Run { package } => {
+            eprintln!(
+                "warning: xsil run is obsolete and is not a measurement. Use xsil try."
+            );
             let (work_dir, manifest, cleanup) = resolve_and_load(&registry, &manager, package)?;
             let entry = manifest
                 .effective_entry()
@@ -534,8 +571,11 @@ fn run() -> Result<()> {
             }
         }
 
-        // ── Test ──────────────────────────────────────────────────────────────
+        // ── Test (obsolete; kept) ─────────────────────────────────────────────
         Commands::Test { package } => {
+            eprintln!(
+                "warning: xsil test is obsolete and is not a measurement. Use xsil try."
+            );
             let (work_dir, manifest, cleanup) = resolve_and_load(&registry, &manager, package)?;
             let test_cmd = if let Some(te) = manifest.effective_test_entry() {
                 te

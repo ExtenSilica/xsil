@@ -156,6 +156,8 @@ xsil install rvv-demo --force
 
 ### `xsil run <package>`
 
+Obsolete. The command still runs, so existing packages keep working. It is not a measurement. A measurement is `xsil try`.
+
 Fetch (if needed), verify integrity, and execute the `entry` command from `manifest.json`.
 
 ```bash
@@ -185,6 +187,8 @@ Example: `"entry": "sim/run.sh"` → `sh -c sim/run.sh` in the package root.
 ---
 
 ### `xsil test <package>`
+
+Obsolete. The command still runs, so existing packages keep working. It is not a measurement. A measurement is `xsil try`.
 
 Fetch (if needed), verify integrity, and run the test suite.
 
