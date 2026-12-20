@@ -4,6 +4,18 @@ All notable changes to the `xsil` CLI. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.2] — 2026-12-20
+
+### Added
+
+- **`xsil try` prints the measurement**: the core, the cycles and the time of
+  `xs_ref` and `xs_acc`, and the gain in time. The time uses the median clock
+  in the published record of the extension.
+- **Optional `authors` in the manifest**, each with an optional `country` of
+  affiliation. `xsil new` writes the field as a `//` comment, and the CLI
+  accepts full-line `//` comments in `manifest.json`. The packed archive
+  carries plain JSON.
+
 ## [0.2.16] — 2026-12-12
 
 ### Added

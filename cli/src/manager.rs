@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use tar::Archive;
 
 use crate::resolver::{expand_env, ResolvedEnv};
-use crate::types::{InstalledExtension, Manifest};
+use crate::types::{parse_manifest, strip_manifest_comments, InstalledExtension, Manifest};
 use std::collections::HashMap;
 
 // ── .xsilignore support ───────────────────────────────────────────────────────
@@ -208,7 +208,7 @@ impl ExtensionManager {
 
         let manifest_content = fs::read_to_string(&manifest_path)?;
         let manifest: Manifest =
-            serde_json::from_str(&manifest_content).context("manifest.json is not valid JSON.")?;
+            parse_manifest(&manifest_content).context("manifest.json is not valid JSON.")?;
 
         // Semver validation.
         if Version::parse(&manifest.version).is_err() {
@@ -271,7 +271,7 @@ impl ExtensionManager {
 
         let manifest_content = fs::read_to_string(&manifest_path)?;
         let manifest: Manifest =
-            serde_json::from_str(&manifest_content).context("Invalid manifest.json")?;
+            parse_manifest(&manifest_content).context("Invalid manifest.json")?;
 
         let expected_hash = manifest.effective_payload_hash();
         if !expected_hash.is_empty() {
@@ -299,7 +299,7 @@ impl ExtensionManager {
         }
         let manifest_content = fs::read_to_string(&manifest_path)?;
         let manifest: Manifest =
-            serde_json::from_str(&manifest_content).context("Invalid manifest.json")?;
+            parse_manifest(&manifest_content).context("Invalid manifest.json")?;
 
         let expected_hash = manifest.effective_payload_hash();
         if !expected_hash.is_empty() {
@@ -327,7 +327,8 @@ impl ExtensionManager {
     ///   1. Built-in exclusions: `.git`, `.xsilignore`, `.DS_Store`, `Thumbs.db`
     ///   2. User patterns from `.xsilignore` (gitignore semantics; last rule wins)
     ///
-    /// Returns the raw archive bytes; does NOT modify the manifest.
+    /// The archive carries the manifest as plain JSON, without the full-line `//`
+    /// comments `xsil new` writes. The file on disk is not changed.
     pub fn pack_directory(&self, dir: &Path) -> Result<Vec<u8>> {
         let manifest_path = dir.join("manifest.json");
         if !manifest_path.exists() {
@@ -351,6 +352,15 @@ impl ExtensionManager {
                 let rel = abs_path
                     .strip_prefix(&root)
                     .context("file outside package root")?;
+                if rel == Path::new("manifest.json") {
+                    let text = fs::read_to_string(abs_path).context("reading manifest.json")?;
+                    let json = strip_manifest_comments(&text);
+                    let mut header = tar::Header::new_gnu();
+                    header.set_metadata(&fs::metadata(abs_path)?);
+                    header.set_size(json.len() as u64);
+                    tar.append_data(&mut header, rel, json.as_bytes())?;
+                    continue;
+                }
                 tar.append_path_with_name(abs_path, rel)?;
             }
 
@@ -604,7 +614,7 @@ impl ExtensionManager {
     pub fn read_manifest(&self, path: &Path) -> Result<Manifest> {
         let content =
             fs::read_to_string(path.join("manifest.json")).context("manifest.json not found")?;
-        serde_json::from_str(&content).context("Invalid manifest.json")
+        parse_manifest(&content).context("Invalid manifest.json")
     }
 
     fn register_installed(&self, name: &str, version: &str, path: &Path) -> Result<()> {
@@ -739,6 +749,24 @@ mod tests {
             members.iter().any(|m| m.contains("debug.log")),
             "debug.log must be un-ignored"
         );
+    }
+
+    #[test]
+    fn packed_manifest_is_plain_json() {
+        let tmp = tempfile::tempdir().unwrap();
+        let commented = "{\n  \"name\": \"demo\",\n  // \"authors\": [],\n  \"version\": \"0.1.0\"\n}\n";
+        fs::write(tmp.path().join("manifest.json"), commented).unwrap();
+        let mgr = ExtensionManager::new(tmp.path().to_path_buf());
+        let bytes = mgr.pack_directory(tmp.path()).unwrap();
+        let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(bytes.as_slice()));
+        let mut entry = archive.entries().unwrap().next().unwrap().unwrap();
+        let mut text = String::new();
+        entry.read_to_string(&mut text).unwrap();
+        let value: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(value["version"], "0.1.0");
+        // The author's file keeps its comments.
+        let on_disk = fs::read_to_string(tmp.path().join("manifest.json")).unwrap();
+        assert_eq!(on_disk, commented);
     }
 
     #[test]

@@ -10,9 +10,9 @@ run it locally, and publish it to a registry — without waiting for silicon.
 
 ```bash
 cargo install xsil
-xsil new            # interactive wizard
-xsil try prog.c      # send C to the experiment service
-xsil run ./my-ext   # obsolete: local execution, still available
+xsil new my-ext     # NEORV32 CFU skeleton
+xsil try prog.c     # send C to the experiment service
+xsil publish .      # server check, then the catalog
 ```
 
 ## Install
@@ -36,29 +36,26 @@ cargo install xsil --locked
 
 Use `--locked` so dependency versions match the crate’s `Cargo.lock`.
 
-## `xsil new` — interactive wizard
+## `xsil new` — NEORV32 CFU skeleton
 
-The fastest way to start. The wizard asks for:
+The wizard writes a package the server can check without further edits.
+The default ISA is `RV32IMC_ZICSR_ZIFENCEI`. It asks for the package
+name, version, license, repository URL, and the honest classification
+(`standardStatus` and `authority`). Both classification fields are
+mandatory. Label a package `ratified` only when RISC-V International
+has frozen the spec.
 
-- package name, version, ISA base (e.g. `RV64GC`), license
-- repository URL (mandatory)
-- **honest classification**: `standardStatus` (`ratified` | `draft` |
-  `vendor` | `research` | `custom`) and free-text `authority` (e.g.
-  *RISC-V International*, *T-Head / XuanTie*, *University of Michigan*).
-  Both are mandatory. Don't label a package `ratified` unless RISC-V
-  International has actually frozen the spec — the registry checks.
-- one or more custom instructions: mnemonic, format (R/I/S/B/U/J),
-  opcode, `funct3`, `funct7`, operands, summary
+The generated tree includes:
 
-It then generates a ready-to-build `.xsil` tree:
+- `manifest.json` and `opcodes.json` — metadata and the `cfu.inc` encoding
+- `rtl/neorv32/neorv32_cpu_alu_cfu.vhd` and the Verilog model of the same CFU
+- `include/cfu.h` and `examples/neorv32/` — header, `xs_ref`/`xs_acc`, inputs
+- `LICENSE`, `CHANGELOG.md`, and `README.md`
 
-- `manifest.json` — package metadata + instruction list
-- `opcodes.json` — machine-readable encoding table
-- `opcodes.h` — C header with `.insn`-based inline-assembly macros
-- `examples/<mnemonic>.S` — one runnable example per instruction
-- `tests/instructions.S` — combined regression test
-- `sim/spike-extension/` — Spike `extension_t` C++ skeleton + Makefile + README
-- `toolchain/`, `LICENSE` (full SPDX text), `CHANGELOG.md`, `README.md`
+`xsil publish .` sends that directory to the server. The server checks
+the format, the RTL, the model, the synthesis, and the test. When the
+check passes, the package is registered and its page shows the checked
+section.
 
 Prefer non-interactive? Use `xsil init <name>` for a minimal scaffold,
 or pass `xsil new` the same fields as flags:
@@ -94,12 +91,11 @@ extension. The format spec lives at
 
 | Command | What it does |
 | --- | --- |
-| `xsil new` | Interactive wizard — generates a runnable skeleton |
+| `xsil new` | NEORV32 CFU skeleton |
 | `xsil init <name>` | Non-interactive minimal scaffold |
-| `xsil run <path>` | Execute a `.xsil` package locally |
-| `xsil test <path>` | Run the package's test suite |
+| `xsil try <file.c>` | Send C to the experiment service and print cycles, time and gain |
+| `xsil publish <path>` | Server check, then register the package |
 | `xsil install <pkg>` | Install a published package from the registry |
-| `xsil publish <path>` | Upload a `.xsil` to the configured registry |
 | `xsil login` | Authenticate against the registry |
 | `xsil search <query>` | Search the registry |
 | `xsil request …` | File and browse implementation requests (coordination, no payments) |

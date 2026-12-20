@@ -6,9 +6,38 @@ use std::io::{Read, Write};
 use std::path::PathBuf;
 
 use crate::types::{
-    ApiTokenRow, ImplementationRequest, OpcodeCheckRequest, OpcodeCheckResponse,
+    ApiTokenRow, ImplementationRequest, Manifest, OpcodeCheckRequest, OpcodeCheckResponse,
     PackageConflictsResponse, RegistryPackage, ResolveArtifactsResponse, UserProfile,
 };
+
+fn b64(data: &[u8]) -> String {
+    const TABLE: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::new();
+    let mut i = 0;
+    while i + 3 <= data.len() {
+        let n = ((data[i] as u32) << 16) | ((data[i + 1] as u32) << 8) | data[i + 2] as u32;
+        out.push(TABLE[((n >> 18) & 63) as usize] as char);
+        out.push(TABLE[((n >> 12) & 63) as usize] as char);
+        out.push(TABLE[((n >> 6) & 63) as usize] as char);
+        out.push(TABLE[(n & 63) as usize] as char);
+        i += 3;
+    }
+    if i < data.len() {
+        let mut n = (data[i] as u32) << 16;
+        out.push(TABLE[((n >> 18) & 63) as usize] as char);
+        if i + 1 < data.len() {
+            n |= (data[i + 1] as u32) << 8;
+            out.push(TABLE[((n >> 12) & 63) as usize] as char);
+            out.push(TABLE[((n >> 6) & 63) as usize] as char);
+            out.push('=');
+        } else {
+            out.push(TABLE[((n >> 12) & 63) as usize] as char);
+            out.push('=');
+            out.push('=');
+        }
+    }
+    out
+}
 
 /// Best-effort local hostname, used as the default label when `xsil login`
 /// creates a new ApiToken on the registry. Avoids pulling a new crate by
@@ -517,6 +546,134 @@ impl RegistryClient {
             .cloned()
             .context("Missing `requests` in response")?;
         serde_json::from_value(requests).context("Failed to parse implementation requests")
+    }
+
+    /// Send the package through the server gate and wait until it is checked.
+    pub fn check_on_server(&self, package: &[u8]) -> Result<serde_json::Value> {
+        let auth = self
+            .auth_header()
+            .context("Not logged in. Run `xsil login` first.")?;
+        let response = self
+            .client
+            .post(format!("{}/publications", self.base_url))
+            .header("Authorization", &auth)
+            .json(&serde_json::json!({ "package": b64(package) }))
+            .send()
+            .context("the server did not accept the publication")?;
+        let status = response.status();
+        let text = response.text().unwrap_or_default();
+        if !status.is_success() {
+            bail!("the server refused the package ({status}): {text}");
+        }
+        let started: serde_json::Value =
+            serde_json::from_str(&text).context("the server reply was not JSON")?;
+        let id = started
+            .get("id")
+            .and_then(|v| v.as_str())
+            .context("the server reply has no job id")?
+            .to_string();
+        println!("{} Server check {id} queued.", "➤".blue());
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(25 * 60);
+        loop {
+            if std::time::Instant::now() > deadline {
+                bail!("the server check {id} did not finish within 25 minutes");
+            }
+            std::thread::sleep(std::time::Duration::from_secs(5));
+            let response = self
+                .client
+                .get(format!("{}/experiments/{id}", self.base_url))
+                .header("Authorization", &auth)
+                .send()
+                .context("could not read the server check")?;
+            let view: serde_json::Value = response
+                .json()
+                .context("the server check reply was not JSON")?;
+            let state = view.get("status").and_then(|v| v.as_str()).unwrap_or("");
+            match state {
+                "done" => {
+                    println!("{} Server check {id} passed.", "✔".green());
+                    return Ok(view);
+                }
+                "error" => {
+                    let reason = view
+                        .get("error")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("the server check failed");
+                    bail!("{reason}");
+                }
+                "queued" | "running" => {
+                    println!("{} Server check {id} is {state}.", "➤".blue());
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// True when the registry already has this slug.
+    pub fn package_exists(&self, slug: &str) -> Result<bool> {
+        let resp = self
+            .client
+            .get(format!("{}/packages/{}", self.base_url, slug))
+            .send()
+            .context("Failed to connect to registry")?;
+        if resp.status().is_success() {
+            return Ok(true);
+        }
+        if resp.status().as_u16() == 404 {
+            return Ok(false);
+        }
+        bail!("Registry error: {}", resp.status());
+    }
+
+    /// Create the catalog row for a package that passed the server check.
+    pub fn create_package(&self, manifest: &Manifest) -> Result<()> {
+        let auth = self
+            .auth_header()
+            .context("Not logged in. Run `xsil login` first.")?;
+        let keywords = manifest
+            .keywords
+            .as_ref()
+            .map(|words| words.join(","))
+            .unwrap_or_default();
+        let mut body = serde_json::json!({
+            "name": manifest.name,
+            "description": manifest.description,
+            "keywords": keywords,
+        });
+        let optional = [
+            ("license", manifest.license.as_deref()),
+            ("repositoryUrl", manifest.repository.as_deref()),
+            ("homepageUrl", manifest.homepage.as_deref()),
+            ("standardStatus", manifest.standard_status.as_deref()),
+            ("authority", manifest.authority.as_deref()),
+        ];
+        for (key, value) in optional {
+            if let Some(value) = value {
+                body[key] = serde_json::Value::String(value.to_string());
+            }
+        }
+        let resp = self
+            .client
+            .post(format!("{}/packages", self.base_url))
+            .header("Authorization", auth)
+            .json(&body)
+            .send()
+            .context("Failed to reach the registry")?;
+        let status = resp.status();
+        if status.as_u16() == 409 {
+            return Ok(());
+        }
+        if !status.is_success() {
+            let json: serde_json::Value = resp.json().unwrap_or_default();
+            bail!(
+                "Could not register the package ({}): {}",
+                status,
+                json.get("error")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("unknown error")
+            );
+        }
+        Ok(())
     }
 
     // ── Package publish ───────────────────────────────────────────────────────

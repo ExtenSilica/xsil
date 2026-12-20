@@ -6,6 +6,15 @@ use serde::{Deserialize, Serialize};
 
 // ── Manifest (in-package manifest.json) ──────────────────────────────────────
 
+/// One author of the work. `country` is the affiliation, declared by the author.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct ManifestAuthor {
+    pub name: String,
+    /// ISO 3166-1 alpha-2 (for example `BR`). Optional. Never inferred.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub country: Option<String>,
+}
+
 /// Contents of `manifest.json` at the root of a `.xsil` archive.
 /// All fields that existed only for signing/licensing are removed.
 #[derive(Debug, Deserialize, Serialize)]
@@ -18,6 +27,10 @@ pub struct Manifest {
 
     #[serde(default)]
     pub author: String,
+
+    /// Optional authors of the work. Distinct from the publisher `author` string.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub authors: Option<Vec<ManifestAuthor>>,
 
     pub isa: Option<String>,
 
@@ -399,10 +412,59 @@ pub struct ImplementationRequest {
 
 // ── Local install state ───────────────────────────────────────────────────────
 
+/// Drop full-line `//` comments so `xsil new` can document optional fields.
+pub fn strip_manifest_comments(content: &str) -> String {
+    let mut out = String::with_capacity(content.len());
+    for line in content.split_inclusive('\n') {
+        if line.trim_start().starts_with("//") {
+            continue;
+        }
+        out.push_str(line);
+    }
+    out
+}
+
+pub fn parse_manifest(content: &str) -> Result<Manifest, serde_json::Error> {
+    serde_json::from_str(&strip_manifest_comments(content))
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 pub struct InstalledExtension {
     pub name: String,
     pub version: String,
     pub installed_at: String,
     pub path: String,
+}
+
+#[cfg(test)]
+mod manifest_comment_tests {
+    use super::{parse_manifest, strip_manifest_comments};
+
+    #[test]
+    fn commented_authors_stay_unset_until_the_author_writes_them() {
+        let raw = r#"{
+  "name": "demo",
+  "version": "0.1.0",
+  "author": "ada",
+  // Optional. "country" is the affiliation, declared by the author.
+  // "authors": [{ "name": "Ada Lovelace", "country": "BR" }],
+  "description": "demo"
+}"#;
+        let manifest = parse_manifest(raw).unwrap();
+        assert!(manifest.authors.is_none());
+        assert!(strip_manifest_comments(raw).contains("\"author\""));
+    }
+
+    #[test]
+    fn declared_country_is_kept() {
+        let raw = r#"{
+  "name": "demo",
+  "version": "0.1.0",
+  "author": "ada",
+  "authors": [{ "name": "Ada Lovelace", "country": "BR" }]
+}"#;
+        let manifest = parse_manifest(raw).unwrap();
+        let authors = manifest.authors.unwrap();
+        assert_eq!(authors[0].country.as_deref(), Some("BR"));
+    }
 }

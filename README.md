@@ -10,6 +10,14 @@ The ExtenSilica **registry, website, and hosted API** live in a separate **priva
 
 Product positioning for the hosted platform (pre-silicon bridge, readiness levels) is documented in that private repo’s **`docs/pre-silicon-bridge.md`** / **`docs/pre-silicon-bridge-readiness.md`** when you have access.
 
+## From a new package to a checked page
+
+An author outside ExtenSilica uses the site account (`xsil login`) and three commands:
+
+1. `xsil new <name>` writes a NEORV32 CFU skeleton: ISA `rv32imc_zicsr_zifencei`, a VHDL model and a Verilog model, a C header, `xs_ref` and `xs_acc`, test inputs, and a manifest. The unedited skeleton is what the server checks.
+2. Edit the CFU, the header, `examples/neorv32/xs_user.c`, the test inputs, and `opcodes.json`. Keep the signatures of `xs_ref` and `xs_acc`.
+3. `xsil publish .` sends that directory to the server. The server checks the format, the RTL, the model, the synthesis, and the test. When the check passes, the package is registered and its page shows the checked section.
+
 ## Install
 
 From [crates.io](https://crates.io/crates/xsil) (recommended):

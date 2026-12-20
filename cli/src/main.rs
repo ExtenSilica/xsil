@@ -20,11 +20,12 @@ mod request;
 mod resolver;
 mod try_cmd;
 mod types;
+mod cfu_skeleton;
 mod wizard;
 
 use manager::ExtensionManager;
 use registry::RegistryClient;
-use types::{ExtensionConflict, Manifest, RegistryPackage, RegistryVersion};
+use types::{parse_manifest, ExtensionConflict, Manifest, RegistryPackage, RegistryVersion};
 
 // ── CLI definition ────────────────────────────────────────────────────────────
 
@@ -104,11 +105,10 @@ enum Commands {
         author: Option<String>,
     },
 
-    /// Extension Wizard — like `init` plus opcodes.json, examples/, and Spike-friendly templates.
+    /// NEORV32 CFU skeleton: VHDL, Verilog, a C header, xs_ref/xs_acc, test inputs, and a manifest.
     ///
-    /// Runs interactively by default (asks for description, ISA, license, custom
-    /// instructions, optional extra targets). Pass `--non-interactive` with the
-    /// flags below to script it.
+    /// The unedited directory is what the server checks. Default ISA is
+    /// RV32IMC_ZICSR_ZIFENCEI. Pass `--non-interactive` with the flags below to script it.
     New {
         /// Unscoped package slug (also the directory name)
         name: String,
@@ -130,7 +130,7 @@ enum Commands {
         /// Initial semver, default `0.1.0`
         #[arg(long, value_name = "X.Y.Z")]
         version: Option<String>,
-        /// Base ISA (e.g. RV64GC, RV32IMAFC). Default: `RV64GC`
+        /// Base ISA. Default: `RV32IMC_ZICSR_ZIFENCEI`
         #[arg(long, value_name = "ISA")]
         isa: Option<String>,
         /// SPDX license id, default `Apache-2.0`
@@ -183,7 +183,7 @@ enum Commands {
     /// A private one deletes the source after the run and is visible only to
     /// the account of the API token from `xsil login`.
     Try {
-        /// Extension to measure. One of xphasor, xphasorh, xsatlink.
+        /// Extension to measure. One of xphasor, xphasorh, xsatlink, xcrcind, xtopo.
         #[arg(long, default_value = "xphasor")]
         extension: String,
         /// Delete the source after the run. Requires `xsil login`.
@@ -808,7 +808,7 @@ fn cmd_publish(
         }
         let content = fs::read_to_string(&manifest_path)?;
         let manifest: Manifest =
-            serde_json::from_str(&content).context("manifest.json is not valid JSON")?;
+            parse_manifest(&content).context("manifest.json is not valid JSON")?;
 
         // Validate required fields.
         validate_publish_manifest(&manifest)?;
@@ -872,6 +872,16 @@ fn cmd_publish(
     if dry_run {
         println!("{} Dry run — no upload performed.", "✔".green());
         return Ok(());
+    }
+
+    println!("{} Sending the package to the server check...", "➤".blue());
+    registry
+        .check_on_server(&xsil_bytes)
+        .context("the package did not pass the server check")?;
+
+    if !registry.package_exists(slug)? {
+        println!("{} Registering {} in the catalog...", "➤".blue(), slug.bold());
+        registry.create_package(&manifest)?;
     }
 
     println!("{} Uploading to registry...", "➤".blue());
@@ -1737,7 +1747,7 @@ fn extract_manifest_from_bytes(data: &[u8]) -> Result<Manifest> {
         {
             let mut content = String::new();
             entry.read_to_string(&mut content)?;
-            return serde_json::from_str(&content).context("Invalid manifest.json in archive");
+            return parse_manifest(&content).context("Invalid manifest.json in archive");
         }
     }
     bail!("manifest.json not found in archive root");

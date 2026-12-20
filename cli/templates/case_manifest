@@ -1,0 +1,9 @@
+n_out=8
+ref.march=rv32imc_zicsr_zifencei
+ref.xcfu=true
+ref.zbb=false
+ref.fast_shift=true
+acc.march=rv32imc_zicsr_zifencei
+acc.xcfu=true
+acc.zbb=false
+acc.fast_shift=true
