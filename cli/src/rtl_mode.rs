@@ -114,9 +114,9 @@ mod tests {
     #[test]
     fn a_closed_package_of_the_registry_explains_itself() {
         let raw = r#"{"id":1,"name":"X","slug":"x","description":"","author":"ada","rtl":"closed",
-            "licensingContact":"sales@example.org","versions":[{"version":"0.1.0","xsilUrl":null}]}"#;
+            "licensingContact":"sales@example.org","versions":[{"version":"0.1.0","xsilUrl":"closed-rtl:not-distributed"}]}"#;
         let pkg: RegistryPackage = serde_json::from_str(raw).unwrap();
-        assert!(pkg.versions[0].xsil_url.is_none());
+        assert!(pkg.versions[0].download_url().is_none());
         let text = not_distributed(&pkg);
         assert!(text.contains("runs only on the server") && text.contains("sales@example.org"));
     }

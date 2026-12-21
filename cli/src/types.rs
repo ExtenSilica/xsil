@@ -198,7 +198,7 @@ pub struct RegistryPackage {
 pub struct RegistryVersion {
     pub version: String,
     #[serde(rename = "xsilUrl")]
-    /// Null when the RTL is closed and the account is not its owner.
+    /// Read it with `download_url`: for closed RTL it is a text that is no address.
     pub xsil_url: Option<String>,
     /// SHA-256 of the full archive (for transit verification).
     pub checksum: Option<String>,
@@ -231,6 +231,15 @@ pub struct RegistryVersion {
     /// JSON array of capability strings computed at publish time.
     #[serde(default)]
     pub capabilities: Option<String>,
+}
+
+impl RegistryVersion {
+    /// None when the RTL is closed and the account is not its owner.
+    pub fn download_url(&self) -> Option<&str> {
+        self.xsil_url
+            .as_deref()
+            .filter(|url| !url.starts_with("closed-rtl:"))
+    }
 }
 
 // ── Auth API types ────────────────────────────────────────────────────────────

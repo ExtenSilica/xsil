@@ -1006,7 +1006,7 @@ fn cmd_install(
         }
     }
 
-    if version.xsil_url.is_none() {
+    if version.download_url().is_none() {
         bail!("{}", rtl_mode::not_distributed(&pkg));
     }
 
@@ -1021,7 +1021,7 @@ fn cmd_install(
     }
 
     let pb = progress_spinner("Downloading...");
-    let Some(url) = version.xsil_url.as_deref() else {
+    let Some(url) = version.download_url() else {
         bail!("{}", rtl_mode::not_distributed(&pkg));
     };
     let bytes = registry.download_from_url(url)?;
@@ -1687,7 +1687,7 @@ fn resolve_and_load(
     }
 
     let pb = progress_spinner("Downloading...");
-    let Some(url) = version.xsil_url.as_deref() else {
+    let Some(url) = version.download_url() else {
         bail!("{}", rtl_mode::not_distributed(&pkg));
     };
     let bytes = registry.download_from_url(url)?;
