@@ -82,6 +82,7 @@ The manifest is a UTF-8 JSON object at the archive root. It is the authoritative
 | Field | Type | Description |
 |-------|------|-------------|
 | `license` | string | [SPDX license identifier](https://spdx.org/licenses/) (e.g. `Apache-2.0`, `MIT`). |
+| `application` | string | Optional. The area of application: `energy`, `communication` or `imaging`. A registry refuses any other value. It shows the area as an icon and uses it in its filter. `xsil new` writes this field as a full-line `//` comment. |
 | `rtl` | string | `open` (the default) or `closed`. Closed RTL is published, measured and run on the server of the registry, and the package is not served to anyone but its owner. A `license` that is not on the open list below requires an explicit `closed`. A registry does not let a package change from one to the other. |
 | `contact` | string | Where to ask for a license: an email address or an `https` URL. Required when `rtl` is `closed`. It is public. |
 | `repository` | string | URL of the source repository. A registry does not show it when `rtl` is `closed`. |
@@ -373,3 +374,4 @@ When published to the ExtenSilica registry:
 | 2.2 | 2026-05 | Added §4.8 documenting `portStatus` as a registry-side, server-set provenance field (seeded / community_port / claimed / official / archived). Manifest format is unchanged — registries MUST ignore any `portStatus` value carried in `manifest.json`. |
 | 2.3 | 2026-12 | Added optional `authors` (§4.2). Each entry may declare `country`, an ISO 3166-1 alpha-2 affiliation the author states. Readers ignore full-line `//` comments in `manifest.json`. |
 | 2.4 | 2026-12 | Added optional `rtl` and `contact` (§4.2): a package with closed RTL is measured and run on the server and is not distributed. |
+| 2.5 | 2026-12 | Added optional `application` (§4.2): `energy`, `communication` or `imaging`. |

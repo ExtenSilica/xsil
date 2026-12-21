@@ -1883,6 +1883,7 @@ pub fn cmd_new(
         standard_status: Some(standard_status),
         authority: Some(authority),
         authors: None,
+        application: None,
         payload_hash: String::new(),
         checksums: Some(ManifestChecksums {
             payload: format!("sha256:{}", hash),
@@ -1902,6 +1903,9 @@ fn with_commented_authors(json: &str) -> String {
   // (where the work was done), ISO 3166-1 alpha-2, declared by the author.
   // Do not infer it from an IP address, an email address, or the account.
   // \"authors\": [{ \"name\": \"Ada Lovelace\", \"country\": \"BR\" }],
+  // Optional. The area of application, shown as an icon and used by the registry filter.
+  // One of \"energy\", \"communication\" or \"imaging\". Any other value is refused.
+  // \"application\": \"communication\",
 ";
     let needle = "\"author\":";
     let Some(pos) = json.find(needle) else {
@@ -2323,10 +2327,12 @@ mod tests {
 
         let raw = fs::read_to_string(root.join("manifest.json")).unwrap();
         assert!(raw.contains("\"country\": \"BR\""));
+        assert!(raw.contains("// \"application\": \"communication\","));
         let v: serde_json::Value =
             serde_json::from_str(&crate::types::strip_manifest_comments(&raw)).unwrap();
         assert_eq!(v["repository"], "https://gitlab.com/me/wiz-with-repo");
         assert!(v.get("authors").is_none());
+        assert!(v.get("application").is_none());
     }
 
     #[test]

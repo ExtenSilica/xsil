@@ -1803,6 +1803,8 @@ fn validate_publish_manifest(m: &Manifest) -> Result<()> {
     if m.effective_entry().is_none() {
         bail!("manifest entry is required (set `execution.entry` or legacy `entry`).");
     }
+    crate::types::check_application(m.application.as_deref())
+        .map_err(|reason| anyhow::anyhow!(reason))?;
     rtl_mode::check(m.license.as_deref(), m.rtl.as_deref(), m.contact.as_deref())
         .map_err(|reason| anyhow::anyhow!(reason))
 }

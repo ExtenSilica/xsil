@@ -32,6 +32,10 @@ pub struct Manifest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub authors: Option<Vec<ManifestAuthor>>,
 
+    /// Optional area of application, one of [`APPLICATIONS`]. The registry refuses any other value.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub application: Option<String>,
+
     pub isa: Option<String>,
 
     /// Primary execution entry point, relative to package root.
@@ -446,6 +450,22 @@ pub fn strip_manifest_comments(content: &str) -> String {
     out
 }
 
+/// The areas of the registry filter. The server has the same list.
+pub const APPLICATIONS: [&str; 3] = ["energy", "communication", "imaging"];
+
+/// `Err` with the reason when `application` is set to a value off the list.
+pub fn check_application(value: Option<&str>) -> Result<(), String> {
+    match value {
+        Some(area) if !APPLICATIONS.contains(&area.trim().to_ascii_lowercase().as_str()) => {
+            Err(format!(
+                "manifest.application \"{area}\" is not an accepted area: use one of {}",
+                APPLICATIONS.join(", ")
+            ))
+        }
+        _ => Ok(()),
+    }
+}
+
 pub fn parse_manifest(content: &str) -> Result<Manifest, serde_json::Error> {
     serde_json::from_str(&strip_manifest_comments(content))
 }
@@ -490,3 +510,24 @@ mod manifest_comment_tests {
         assert_eq!(authors[0].country.as_deref(), Some("BR"));
     }
 }
+
+#[cfg(test)]
+mod application_tests {
+    use super::{check_application, parse_manifest};
+
+    #[test]
+    fn accepts_the_list_and_nothing_else() {
+        for area in [None, Some("energy"), Some("Communication"), Some(" imaging ")] {
+            assert!(check_application(area).is_ok(), "{area:?}");
+        }
+        let reason = check_application(Some("protocols")).unwrap_err();
+        assert!(reason.contains("use one of energy, communication, imaging"));
+    }
+
+    #[test]
+    fn is_read_from_the_manifest() {
+        let m = parse_manifest(r#"{ "name": "x", "version": "0.1.0", "application": "imaging" }"#).unwrap();
+        assert_eq!(m.application.as_deref(), Some("imaging"));
+    }
+}
+

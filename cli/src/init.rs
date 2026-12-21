@@ -266,6 +266,7 @@ mem: 128m
         standard_status: Some("custom".to_string()),
         authority: Some("TODO: who defines this extension?".to_string()),
         authors: None,
+        application: None,
         payload_hash: String::new(),
         checksums: Some(ManifestChecksums {
             payload: format!("sha256:{}", hash),
