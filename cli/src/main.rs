@@ -16,6 +16,7 @@ mod constants;
 mod init;
 mod manager;
 mod registry;
+mod rtl_mode;
 mod request;
 mod resolver;
 mod try_cmd;
@@ -133,11 +134,17 @@ enum Commands {
         /// Base ISA. Default: `RV32IMC_ZICSR_ZIFENCEI`
         #[arg(long, value_name = "ISA")]
         isa: Option<String>,
-        /// SPDX license id, default `Apache-2.0`
+        /// SPDX license id, default `Apache-2.0`. A license off the open list closes the RTL
         #[arg(long, value_name = "LICENSE")]
         license: Option<String>,
-        /// Repository URL (required, http or https). The wizard will prompt
-        /// for it when missing in interactive mode.
+        /// `open` or `closed`. Closed RTL is measured on the server and never downloaded
+        #[arg(long, value_name = "MODE")]
+        rtl: Option<String>,
+        /// Licensing contact: an email or an https page. Public. Required with closed RTL
+        #[arg(long, value_name = "CONTACT")]
+        contact: Option<String>,
+        /// Repository URL (http or https). Required with open RTL: the wizard
+        /// will prompt for it when missing in interactive mode.
         #[arg(long, value_name = "URL")]
         repository: Option<String>,
         /// Optional homepage URL (http or https)
@@ -457,6 +464,8 @@ fn run() -> Result<()> {
             version,
             isa,
             license,
+            rtl,
+            contact,
             repository,
             homepage,
             standard_status,
@@ -486,6 +495,8 @@ fn run() -> Result<()> {
                     version: version.clone(),
                     isa: isa.clone(),
                     license: license.clone(),
+                    rtl: rtl.clone(),
+                    contact: contact.clone(),
                     repository: repository.clone(),
                     homepage: homepage.clone(),
                     standard_status: standard_status.clone(),
@@ -995,6 +1006,10 @@ fn cmd_install(
         }
     }
 
+    if version.xsil_url.is_none() {
+        bail!("{}", rtl_mode::not_distributed(&pkg));
+    }
+
     if dry_run {
         println!(
             "{} Dry run: would install {} v{}",
@@ -1006,7 +1021,10 @@ fn cmd_install(
     }
 
     let pb = progress_spinner("Downloading...");
-    let bytes = registry.download_from_url(&version.xsil_url)?;
+    let Some(url) = version.xsil_url.as_deref() else {
+        bail!("{}", rtl_mode::not_distributed(&pkg));
+    };
+    let bytes = registry.download_from_url(url)?;
     pb.finish_with_message("Download complete");
 
     // Prefetch resolved dependencies before install commit.
@@ -1487,6 +1505,12 @@ fn cmd_info(registry: &RegistryClient, manager: &ExtensionManager, package: &str
     if let Some(ref license) = pkg.license {
         println!("  License     : {}", license);
     }
+    if pkg.rtl.as_deref() == Some("closed") {
+        println!("  RTL         : closed, runs only on the server");
+        if let Some(ref contact) = pkg.licensing_contact {
+            println!("  Licensing   : {}", contact);
+        }
+    }
     if let Some(ref repo) = pkg.repository_url {
         println!("  Repository  : {}", repo);
     }
@@ -1663,7 +1687,10 @@ fn resolve_and_load(
     }
 
     let pb = progress_spinner("Downloading...");
-    let bytes = registry.download_from_url(&version.xsil_url)?;
+    let Some(url) = version.xsil_url.as_deref() else {
+        bail!("{}", rtl_mode::not_distributed(&pkg));
+    };
+    let bytes = registry.download_from_url(url)?;
     pb.finish_with_message("Download complete");
 
     println!("{} Validating integrity...", "➤".blue());
@@ -1776,7 +1803,8 @@ fn validate_publish_manifest(m: &Manifest) -> Result<()> {
     if m.effective_entry().is_none() {
         bail!("manifest entry is required (set `execution.entry` or legacy `entry`).");
     }
-    Ok(())
+    rtl_mode::check(m.license.as_deref(), m.rtl.as_deref(), m.contact.as_deref())
+        .map_err(|reason| anyhow::anyhow!(reason))
 }
 
 fn cmd_yank(

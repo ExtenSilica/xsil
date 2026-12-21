@@ -82,7 +82,9 @@ The manifest is a UTF-8 JSON object at the archive root. It is the authoritative
 | Field | Type | Description |
 |-------|------|-------------|
 | `license` | string | [SPDX license identifier](https://spdx.org/licenses/) (e.g. `Apache-2.0`, `MIT`). |
-| `repository` | string | URL of the source repository. |
+| `rtl` | string | `open` (the default) or `closed`. Closed RTL is published, measured and run on the server of the registry, and the package is not served to anyone but its owner. A `license` that is not on the open list below requires an explicit `closed`. A registry does not let a package change from one to the other. |
+| `contact` | string | Where to ask for a license: an email address or an `https` URL. Required when `rtl` is `closed`. It is public. |
+| `repository` | string | URL of the source repository. A registry does not show it when `rtl` is `closed`. |
 | `homepage` | string | URL of the project homepage or registry page. |
 | `standardStatus` | string | Honest classification of the extension's relationship to the RISC-V standard (see §4.7). One of: `ratified`, `draft`, `vendor`, `research`, `custom`. Required by the registry from spec v2.1; tooling SHOULD warn when missing. |
 | `authority` | string | Free-text identifier of the body that defines the extension (e.g. `RISC-V International`, `T-Head / XuanTie`, `University of Michigan`). Length 2–200 characters. Required alongside `standardStatus`. |
@@ -93,6 +95,8 @@ The manifest is a UTF-8 JSON object at the archive root. It is the authoritative
 | `payloadHash` | string | Legacy field: SHA-256 digest of all non-manifest files concatenated in sorted path order (`sha256:<hex>`). Superseded by `checksums.payload` in v2.0; both may be present for compatibility. |
 | `payloadSize` | number | Total byte size of non-manifest files. Used by the CLI progress display. |
 | `dependencies` | object | Dependency declarations used when `resolution.mode` is `resolved` (see §4.6). |
+
+Open list of `license` (SPDX): `Apache-2.0`, `MIT`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `MPL-2.0`, `CC0-1.0`, `Unlicense`, `GPL-2.0`, `GPL-3.0`, `LGPL-2.1` and `LGPL-3.0` (also with `-only` and `-or-later`), `CERN-OHL-P-2.0`, `CERN-OHL-W-2.0`, `CERN-OHL-S-2.0`, `SHL-0.51`, and `Apache-2.0 WITH SHL-2.0`. In SPDX, Solderpad 2.0 is an exception to Apache-2.0 and not a license of its own.
 
 ### 4.3 Full example (resolved)
 
@@ -368,3 +372,4 @@ When published to the ExtenSilica registry:
 | 2.1 | 2026-05 | Added `standardStatus` and `authority` (§4.2 + §4.7) for honest classification of ratified / draft / vendor / research / custom extensions. Both fields are required by the registry and prompted for by `xsil new` and the web wizard. |
 | 2.2 | 2026-05 | Added §4.8 documenting `portStatus` as a registry-side, server-set provenance field (seeded / community_port / claimed / official / archived). Manifest format is unchanged — registries MUST ignore any `portStatus` value carried in `manifest.json`. |
 | 2.3 | 2026-12 | Added optional `authors` (§4.2). Each entry may declare `country`, an ISO 3166-1 alpha-2 affiliation the author states. Readers ignore full-line `//` comments in `manifest.json`. |
+| 2.4 | 2026-12 | Added optional `rtl` and `contact` (§4.2): a package with closed RTL is measured and run on the server and is not distributed. |

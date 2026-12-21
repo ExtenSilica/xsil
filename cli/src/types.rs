@@ -60,6 +60,13 @@ pub struct Manifest {
     pub keywords: Option<Vec<String>>,
 
     pub license: Option<String>,
+    /// "open" or "closed". A license off the open list needs an explicit "closed".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rtl: Option<String>,
+    /// Where to ask for a license: an email or an https page. Required with closed RTL. Public.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contact: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repository: Option<String>,
     pub homepage: Option<String>,
 
@@ -170,6 +177,11 @@ pub struct RegistryPackage {
     pub repository_url: Option<String>,
     #[serde(rename = "homepageUrl")]
     pub homepage_url: Option<String>,
+    /// "open" or "closed". Missing in the answers of an older registry.
+    #[serde(default)]
+    pub rtl: Option<String>,
+    #[serde(rename = "licensingContact", default)]
+    pub licensing_contact: Option<String>,
     #[serde(rename = "latestVersion")]
     pub latest_version: Option<String>,
     #[serde(rename = "totalDownloads", default)]
@@ -186,7 +198,8 @@ pub struct RegistryPackage {
 pub struct RegistryVersion {
     pub version: String,
     #[serde(rename = "xsilUrl")]
-    pub xsil_url: String,
+    /// Null when the RTL is closed and the account is not its owner.
+    pub xsil_url: Option<String>,
     /// SHA-256 of the full archive (for transit verification).
     pub checksum: Option<String>,
     /// SHA-256 of non-manifest files (matches Manifest.payloadHash).

@@ -4,6 +4,26 @@ All notable changes to the `xsil` CLI. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Closed RTL.** The manifest has `rtl` (`open` or `closed`) and `contact`,
+  and `xsil new` has `--rtl` and `--contact`. A license off the open list
+  requires `closed`. The server measures and runs a closed package, and no
+  other account can download it. The open list now has CERN-OHL-P/W/S-2.0,
+  SHL-0.51 and `Apache-2.0 WITH SHL-2.0`.
+
+### Changed
+
+- **`xsil install`** of an extension with closed RTL says that it runs only on
+  the server and shows the licensing contact.
+
+### Fixed
+
+- The `LICENSE` that `xsil new` writes for a proprietary license no longer
+  points to a page of SPDX that does not exist.
+
 ## [0.3.2] — 2026-12-20
 
 ### Added

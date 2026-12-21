@@ -118,6 +118,10 @@ pub struct WizardArgs {
     pub version: Option<String>,
     pub isa: Option<String>,
     pub license: Option<String>,
+    /// `open` or `closed`. A license off the open list means `closed`.
+    pub rtl: Option<String>,
+    /// Licensing contact, public. Required with closed RTL.
+    pub contact: Option<String>,
     pub repository: Option<String>,
     pub homepage: Option<String>,
     /// Honest classification: one of `STANDARD_STATUS_VALUES`.
@@ -1370,10 +1374,27 @@ obtain one at https://mozilla.org/MPL/2.0/.
     Some(text)
 }
 
-fn license_template(spdx: &str, holder: &str) -> String {
+fn license_template(spdx: &str, holder: &str, contact: Option<&str>) -> String {
     let year = current_year();
     if let Some(text) = known_license_text(spdx, year, holder) {
         return text;
+    }
+    if !crate::rtl_mode::is_open_license(spdx) {
+        let contact = contact.unwrap_or(holder);
+        return format!(
+            "Copyright (c) {year} {holder}. All rights reserved.\n\n\
+             This package is proprietary. This file grants no license to copy, modify,\n\
+             distribute, or use it, in whole or in part.\n\n\
+             By publishing the package on ExtenSilica the author allows it to be stored\n\
+             and run on the ExtenSilica server only, as the Terms of Service at\n\
+             https://extensilica.com/legal/terms say for closed RTL.\n\n\
+             Licensing: {contact}\n"
+        );
+    }
+    if let Some((license, exception)) = spdx.split_once(" WITH ") {
+        return format!(
+            "{spdx}\n\nCopyright (c) {year} {holder}\n\nThis package is distributed under {license} with the exception {exception}.\nThe full texts are available at https://spdx.org/licenses/{license}.html\nand https://spdx.org/licenses/{exception}.html.\n",
+        );
     }
     format!(
         "{spdx} License\n\nCopyright (c) {year} {holder}\n\nThis package is distributed under the {spdx} license.\nThe full text is available at https://spdx.org/licenses/{spdx}.html.\n",
@@ -1433,7 +1454,20 @@ fn collect_interactively(args: &mut WizardArgs, registry: Option<&RegistryClient
         let l = prompt_line("License", Some("Apache-2.0"))?;
         args.license = Some(l);
     }
-    if args.repository.is_none() || args.repository.as_deref().unwrap_or("").trim().is_empty() {
+    let license = args.license.clone().unwrap_or_default();
+    if args.rtl.is_none() && crate::rtl_mode::is_open_license(&license) {
+        args.rtl = Some(prompt_line("RTL (open or closed)", Some("open"))?);
+    }
+    let closed = args.rtl.as_deref() != Some("open");
+    while closed && !args.contact.as_deref().is_some_and(crate::rtl_mode::is_contact) {
+        args.contact = Some(prompt_line(
+            "Closed RTL. Licensing contact, public (email or https page)",
+            None,
+        )?);
+    }
+    if closed {
+        // A closed package has no repository link.
+    } else if args.repository.is_none() || args.repository.as_deref().unwrap_or("").trim().is_empty() {
         let owner = github_owner_slug(args.author.as_deref().unwrap_or("you"));
         let suggested = format!("https://github.com/{}/{}", owner, args.name);
         loop {
@@ -1653,15 +1687,32 @@ pub fn cmd_new(
         .unwrap_or_else(|| "RV32IMC_ZICSR_ZIFENCEI".into());
     validate_isa(&isa)?;
 
+    // The field is written only when the RTL is closed, by choice or because of the license.
+    let rtl = match args.rtl.as_deref().map(str::trim) {
+        None if !crate::rtl_mode::is_open_license(&license) => Some("closed".to_string()),
+        Some("open") | None => None,
+        Some(other) => Some(other.to_string()),
+    };
+    let contact = args
+        .contact
+        .clone()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty() && rtl.is_some());
+    crate::rtl_mode::check(Some(&license), rtl.as_deref(), contact.as_deref())
+        .map_err(|reason| anyhow::anyhow!("{reason} (flags --rtl and --contact)"))?;
+
     let repository = args
         .repository
         .clone()
         .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .ok_or_else(|| {
-            anyhow::anyhow!("repository is required (use --repository in non-interactive mode)")
-        })?;
-    validate_http_url("repository", &repository)?;
+        .filter(|s| !s.is_empty() && rtl.is_none());
+    match repository.as_deref() {
+        Some(url) => validate_http_url("repository", url)?,
+        None if rtl.is_none() => {
+            bail!("repository is required (use --repository in non-interactive mode)")
+        }
+        None => {}
+    }
 
     if let Some(h) = args.homepage.as_ref() {
         let t = h.trim();
@@ -1709,7 +1760,7 @@ pub fn cmd_new(
         ),
     )?;
     write_file(&root.join("CHANGELOG.md"), &changelog_template(&version))?;
-    write_file(&root.join("LICENSE"), &license_template(&license, &author))?;
+    write_file(&root.join("LICENSE"), &license_template(&license, &author, contact.as_deref()))?;
     write_file(
         &root.join("opcodes.json"),
         &opcodes_json_template(&args.instructions),
@@ -1825,7 +1876,9 @@ pub fn cmd_new(
         targets: Some(serde_json::Value::Object(targets)),
         keywords: Some(keywords),
         license: Some(license),
-        repository: Some(repository),
+        rtl,
+        contact,
+        repository,
         homepage: args.homepage.clone().filter(|s| !s.trim().is_empty()),
         standard_status: Some(standard_status),
         authority: Some(authority),
@@ -1890,6 +1943,8 @@ mod tests {
             version: Some("0.1.0".into()),
             isa: Some("RV64GC".into()),
             license: Some("Apache-2.0".into()),
+            rtl: None,
+            contact: None,
             repository: Some(format!("https://github.com/tester/{slug}")),
             homepage: None,
             standard_status: Some("custom".into()),
@@ -2036,6 +2091,29 @@ mod tests {
         let mk = fs::read_to_string(root.join("sim/spike-extension/Makefile")).unwrap();
         assert!(mk.contains("NAME    := spike_ext"));
         assert!(mk.contains("lib$(NAME)_spike.so"));
+    }
+
+    #[test]
+    fn a_proprietary_package_is_closed_and_has_its_own_license_text() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mgr = ExtensionManager::new(tmp.path().join("xsil-home"));
+        let parent = tmp.path().join("work");
+        fs::create_dir_all(&parent).unwrap();
+
+        let mut a = args_for("closed-ext", &parent);
+        a.license = Some("Proprietary".into());
+        assert!(cmd_new(&mgr, None, a.clone()).is_err(), "no contact");
+        a.contact = Some("sales@example.org".into());
+        a.force = true;
+        let root = cmd_new(&mgr, None, a).expect("cmd_new");
+
+        let license = fs::read_to_string(root.join("LICENSE")).unwrap();
+        assert!(license.contains("All rights reserved") && license.contains("sales@example.org"));
+        assert!(!license.contains("spdx.org"));
+        let text = fs::read_to_string(root.join("manifest.json")).unwrap();
+        let manifest = crate::types::parse_manifest(&text).unwrap();
+        assert_eq!(manifest.rtl.as_deref(), Some("closed"));
+        assert!(manifest.repository.is_none() && !text.contains("\"repository\""));
     }
 
     #[test]

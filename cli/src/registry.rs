@@ -640,9 +640,15 @@ impl RegistryClient {
             "description": manifest.description,
             "keywords": keywords,
         });
+        let closed = manifest.rtl.as_deref() == Some("closed");
         let optional = [
             ("license", manifest.license.as_deref()),
-            ("repositoryUrl", manifest.repository.as_deref()),
+            ("rtl", manifest.rtl.as_deref()),
+            ("licensingContact", manifest.contact.as_deref()),
+            (
+                "repositoryUrl",
+                manifest.repository.as_deref().filter(|_| !closed),
+            ),
             ("homepageUrl", manifest.homepage.as_deref()),
             ("standardStatus", manifest.standard_status.as_deref()),
             ("authority", manifest.authority.as_deref()),
@@ -766,11 +772,12 @@ impl RegistryClient {
     /// Fetch metadata for a single package by slug.
     pub fn get_package(&self, slug: &str) -> Result<RegistryPackage> {
         let url = format!("{}/packages/{}", self.base_url, slug);
-        let resp = self
-            .client
-            .get(&url)
-            .send()
-            .context("Failed to connect to registry")?;
+        // The owner of a closed package is the only account that gets its link.
+        let mut req = self.client.get(&url);
+        if let Some(auth) = self.auth_header() {
+            req = req.header("Authorization", auth);
+        }
+        let resp = req.send().context("Failed to connect to registry")?;
         if resp.status().as_u16() == 404 {
             bail!("Package '{}' not found in the registry.", slug);
         }

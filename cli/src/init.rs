@@ -259,6 +259,8 @@ mem: 128m
             slug.to_string(),
         ]),
         license: Some("MIT".to_string()),
+        rtl: None,
+        contact: None,
         repository: None,
         homepage: None,
         standard_status: Some("custom".to_string()),
